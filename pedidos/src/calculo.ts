@@ -12,5 +12,3 @@ export function contarPrimos(n:number):number{
     }
     return total;
 }
-
-///console.log(contarPrimos(10000 ));   
