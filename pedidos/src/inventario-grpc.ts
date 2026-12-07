@@ -22,9 +22,30 @@ export function llamar<T>(metodo: string, peticion: object): Promise<T> {
   });
 }
 
+const REINTENTABLES = [grpc.status.UNAVAILABLE,grpc.status.DEADLINE_EXCEEDED];
+const esperar = (ms:number) => new Promise<void>((r)=> setTimeout(r,ms));
+
+export async function llamarConReintento<T>(metodo: string, peticion: object, intentos = 3): Promise<T> {
+  for(let intento = 1;; intento++){
+    try{
+      return await llamar<T>(metodo, peticion);
+    } catch(e){
+        const err =e as grpc.ServiceError;
+        if(!REINTENTABLES.includes(err.code) || intento===intentos)
+          throw e;
+        const tope = 200*2 ** (intento-1);
+        const espera = Math.round(tope/2 + Math.random()*(tope/2));
+        console.warn(`[pedidos] clave=${(peticion as {clave?: string}).clave ?? "-"} intento=${intento}/${intentos} ${metodo} ${grpc.status[err.code]}, reintento en ${espera}ms`);
+        await esperar(espera);
+    }
+  }
+}
+
+
 const HTTP_DE: Record<number, number> = {
   [grpc.status.INVALID_ARGUMENT]: 400,
   [grpc.status.NOT_FOUND]: 404,
+  [grpc.status.ALREADY_EXISTS]: 422,
   [grpc.status.FAILED_PRECONDITION]: 409,
   [grpc.status.UNAVAILABLE]: 503,
   [grpc.status.DEADLINE_EXCEEDED]: 504,

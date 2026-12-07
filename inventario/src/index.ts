@@ -1,5 +1,5 @@
 import express,{Request, Response} from "express";
-import { iniciarGrpc } from "./grpc";
+import { iniciarGrpc, caos } from "./grpc";
 
 const PORT= Number(process.env.PORT??3001);
 
@@ -7,6 +7,7 @@ const RETARDO_MS=Number(process.env.RETARDO_MS??1000);
 const stock= new Map<string,number>([
 ["Laptop-14",5],
 ["MOUSE-USB",40],
+["HERNANDEZ-USB",25],
 ["TECLADO-ES",12],
 ["MONITOR-24",0]
 
@@ -17,6 +18,19 @@ const app= express();
 app.get("/health",(_req: Request, res: Response) =>{
 
     res.json({status:"ok",servicio: "inventario"});
+});
+
+
+app.post("/caos",(req: Request, res: Response) => {
+    const lentas = Number(req.query.lentas ?? 1);
+    if (!Number.isInteger(lentas) || lentas < 0) {
+        res.status(400).json({error: "lentas debe ser un entero mayor o igual que 0"});
+        return;
+    }
+    caos.lentas = lentas;
+    console.log(`[inventario] caos lentas=${lentas}`);
+    res.json({lentas: caos.lentas});
+
 });
 
 

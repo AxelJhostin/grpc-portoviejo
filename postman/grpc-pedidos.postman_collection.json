@@ -1,0 +1,554 @@
+{
+  "info": {
+    "name": "gRPC Pedidos e Inventario",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Todos los endpoints HTTP actuales. Pedidos: puerto 3000. Inventario HTTP: puerto 3001. La comunicación gRPC interna usa inventario:50051; para probar gRPC directamente importa inventario/proto/inventario.proto en una solicitud gRPC de Postman con localhost:50051. RPC disponibles: inventario.Inventario/ConsultarStock e inventario.Inventario/Reservar. Crear pedidos descuenta stock; los datos se mantienen en memoria."
+  },
+  "variable": [
+    {
+      "key": "pedidos_url",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "inventario_url",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "sku",
+      "value": "Laptop-14",
+      "type": "string"
+    },
+    {
+      "key": "reporte_n",
+      "value": "10000",
+      "type": "string"
+    },
+    {
+      "key": "reservas_lentas",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Pedidos — puerto 3000",
+      "item": [
+        {
+          "name": "Estado de pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pedidos_url}}/health",
+              "host": [
+                "{{pedidos_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Respuesta esperada: 200; servicio pedidos."
+          },
+          "response": []
+        },
+        {
+          "name": "Listar pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pedidos_url}}/pedidos",
+              "host": [
+                "{{pedidos_url}}"
+              ],
+              "path": [
+                "pedidos"
+              ]
+            },
+            "description": "Respuesta esperada: 200 con la lista de pedidos en memoria."
+          },
+          "response": []
+        },
+        {
+          "name": "Crear pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pedidos_url}}/pedidos",
+              "host": [
+                "{{pedidos_url}}"
+              ],
+              "path": [
+                "pedidos"
+              ]
+            },
+            "description": "Reserva stock por gRPC y crea el pedido. Respuesta esperada: 201; 400 datos inválidos, 404 SKU inexistente, 409 stock insuficiente, 503 servicio no disponible o 504 plazo agotado. El SKU distingue mayúsculas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"{{sku}}\",\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reporte bloqueante",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pedidos_url}}/reporte/bloqueante?n={{reporte_n}}",
+              "host": [
+                "{{pedidos_url}}"
+              ],
+              "path": [
+                "reporte",
+                "bloqueante"
+              ],
+              "query": [
+                {
+                  "key": "n",
+                  "value": "{{reporte_n}}"
+                }
+              ]
+            },
+            "description": "Cuenta primos en el hilo principal. Se usa n pequeño para una prueba rápida; un valor grande puede bloquear el servicio."
+          },
+          "response": []
+        },
+        {
+          "name": "Reporte con worker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pedidos_url}}/reporte/worker?n={{reporte_n}}",
+              "host": [
+                "{{pedidos_url}}"
+              ],
+              "path": [
+                "reporte",
+                "worker"
+              ],
+              "query": [
+                {
+                  "key": "n",
+                  "value": "{{reporte_n}}"
+                }
+              ]
+            },
+            "description": "Cuenta primos en un worker. Respuesta esperada: 200."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Inventario — puerto 3001",
+      "item": [
+        {
+          "name": "Estado de inventario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{inventario_url}}/health",
+              "host": [
+                "{{inventario_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Respuesta esperada: 200; servicio inventario."
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar stock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{inventario_url}}/stock/{{sku}}",
+              "host": [
+                "{{inventario_url}}"
+              ],
+              "path": [
+                "stock",
+                "{{sku}}"
+              ]
+            },
+            "description": "SKU disponibles: Laptop-14, MOUSE-USB, TECLADO-ES y MONITOR-24. Respuesta esperada: 200; 404 si el SKU no existe."
+          },
+          "response": []
+        },
+        {
+          "name": "Simular reservas lentas",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{inventario_url}}/caos?lentas={{reservas_lentas}}",
+              "host": [
+                "{{inventario_url}}"
+              ],
+              "path": [
+                "caos"
+              ],
+              "query": [
+                {
+                  "key": "lentas",
+                  "value": "{{reservas_lentas}}"
+                }
+              ]
+            },
+            "description": "Configura cuántas próximas reservas gRPC tardarán 3 segundos. No necesita body. Usa reservas_lentas=0 para desactivar la simulación."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Reintentos - Hernandez",
+      "item": [
+        {
+          "name": "00 - Activar caos lentas=3",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "http://localhost:3001/caos?lentas=3"
+          },
+          "response": []
+        },
+        {
+          "name": "4.1 - Tres intentos - 504",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 - Conflicto en Inventario - 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.3 - Recuperar pedido - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.4 - Repetir pedido - 201 replay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.5 - Conflicto en Pedidos - 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "00 - Activar caos lentas=1",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "http://localhost:3001/caos?lentas=1"
+          },
+          "response": []
+        },
+        {
+          "name": "4.6 A - Primer clic - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-002"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.6 B - Segundo clic - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-002"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "00 - Quitar caos",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "http://localhost:3001/caos?lentas=0"
+          },
+          "response": []
+        },
+        {
+          "name": "4.7 - Stock final",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:3001/stock/HERNANDEZ-USB"
+          },
+          "response": []
+        },
+        {
+          "name": "4.7 - Pedidos finales",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:3000/pedidos"
+          },
+          "response": []
+        },
+        {
+          "name": "5.1 - Pedido normal Docker",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-docker-001"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.2 - Pedido con Inventario pausado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-docker-002"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.3 - Reenvio misma clave",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "hernandez-docker-002"
+              }
+            ],
+            "url": "http://localhost:3000/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HERNANDEZ-USB\",\n  \"cantidad\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.4 - Stock final Docker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:3001/stock/HERNANDEZ-USB"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

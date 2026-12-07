@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {contarPrimos} from "./calculo";
 import {Worker} from "node:worker_threads";
 import path from "node:path"
-import { llamar, aHttp } from "./inventario-grpc";
+import { aHttp, llamarConReintento } from "./inventario-grpc";
 
 const PORT= Number(process.env.PORT?? 3000);
 const INVENTARIO_URL= process.env.INVENTARIO_URL ?? "http://localhost:3001";
@@ -18,6 +18,8 @@ interface Pedido {
 }
 
 const pedidos: Pedido []=[];
+const pedidosPorClave = new Map<string, Pedido>();
+const enProceso = new Set<string>();
 const app= express();
 app.use(express.json());
 
@@ -32,26 +34,51 @@ app.get("/pedidos",(_req: Request, res: Response) =>{
 
 });
 
-app.post("/pedidos",async(req: Request, res: Response )=>{
-const {sku, cantidad}= req.body??{};
-if (typeof sku !== "string" || typeof cantidad !== "number" || cantidad <=0){
-     res.status(400).json ({error: " tipos de datos incorrectos o cantidad negativa"});
-     return;
+app.post("/pedidos", async (req: Request, res: Response) => {
+    const {sku, cantidad} = req.body ?? {};
+    if (typeof sku !== "string" || !Number.isInteger(cantidad) || cantidad <= 0) {
+        res.status(400).json({error: "sku y cantidad entera mayor que 0 son requeridos"});
+        return;
+    }
 
-}
-const inicio = performance.now();
+    const clave = req.get("Idempotency-Key")?.trim() || randomUUID();
+    const anterior = pedidosPorClave.get(clave);
+    if (anterior) {
+        if (anterior.sku !== sku || anterior.cantidad !== cantidad) {
+            console.warn(`[pedidos] clave=${clave} conflicto local: otros datos, HTTP 422`);
+            res.status(422).json({error: "CLAVE_REUTILIZADA", motivo: "La clave ya se usó con otro sku o cantidad"});
+            return;
+        }
+        console.log(`[pedidos] clave=${clave} pedido=${anterior.id} repetido, HTTP 201`);
+        res.setHeader("Idempotent-Replayed", "true");
+        res.status(201).json(anterior);
+        return;
+    }
+    if (enProceso.has(clave)) {
+        console.warn(`[pedidos] clave=${clave} en proceso, HTTP 409`);
+        res.status(409).json({error: "PEDIDO_EN_PROCESO", motivo: "Ya hay un pedido en proceso con esta clave"});
+        return;
+    }
 
-try {
-  await llamar("Reservar", { sku, cantidad });
-  const pedido: Pedido = { id: randomUUID(), sku, cantidad, creadoEn: new Date().toISOString() };
-  pedidos.push(pedido);
-  res.status(201).json(pedido);
-} catch (error) {
-  const duracionMs = Math.round(performance.now() - inicio);
-  const { status, cuerpo } = aHttp(error);
-  console.error("[pedidos] " + cuerpo.error + ": " + cuerpo.motivo);
-  res.status(status).json({ ...cuerpo, duracionMs });
-}
+    // Se marca antes de esperar la respuesta de Inventario.
+    enProceso.add(clave);
+    const inicio = performance.now();
+    console.log(`[pedidos] clave=${clave} iniciando ${cantidad} de ${sku}`);
+    try {
+        await llamarConReintento("Reservar", {sku, cantidad, clave});
+        const pedido: Pedido = {id: randomUUID(), sku, cantidad, creadoEn: new Date().toISOString()};
+        pedidos.push(pedido);
+        pedidosPorClave.set(clave, pedido);
+        console.log(`[pedidos] clave=${clave} pedido=${pedido.id} creado, HTTP 201`);
+        res.status(201).json(pedido);
+    } catch (error) {
+        const duracionMs = Math.round(performance.now() - inicio);
+        const {status, cuerpo} = aHttp(error);
+        console.error(`[pedidos] clave=${clave} ${cuerpo.error}: ${cuerpo.motivo}, HTTP ${status}`);
+        res.status(status).json({...cuerpo, duracionMs});
+    } finally {
+        enProceso.delete(clave);
+    }
 });
 
     function leerN(req: Request):number{
